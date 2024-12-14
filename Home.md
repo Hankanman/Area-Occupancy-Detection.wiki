@@ -1,52 +1,80 @@
-Welcome to the Area-Occupancy-Detection wiki!
+# An Introduction to the Area Occupancy Detection Integration
 
-## Understanding How Occupancy Probability Is Calculated
+The Area Occupancy Detection integration uses probability and Bayesian logic to determine how likely it is that a room is currently occupied. Instead of relying on a single sensor (like a motion sensor) to make a yes-or-no decision, it combines multiple pieces of evidence to arrive at a more nuanced probability score. This guide walks you through the reasoning process behind these calculations, helping you understand what’s happening under the hood.
 
-Imagine you’re monitoring a room and want to know how likely it is that someone is inside. The approach we use isn’t just a simple on/off sensor reading; it’s a dynamic probability that adapts over time, influenced by various signals and decays when no one seems to be around.
+## The Core Idea: Bayesian Probability
 
-This guide explains how that probability is determined, without diving into specific code. It’s all about blending information from multiple inputs—like motion detectors, media devices, appliances, and even environmental conditions—into a single, evolving estimate of occupancy.
+At the heart of the calculation is the concept of *Bayesian probability.* In simple terms, Bayesian probability is a way of continuously updating your belief about something (in this case, whether a room is occupied) as you gather new evidence.
 
-### Starting With Motion
+- **Prior Belief**: Imagine you start with a baseline assumption about occupancy—maybe you guess there’s a 20% chance the room is occupied at any given moment with no extra information.
+- **New Evidence**: As sensors provide updates—such as motion being detected, a TV turning on, or a door opening—you adjust your probability. Each piece of evidence influences your belief, making the occupancy likelihood go up or down.
 
-At the core, motion sensors are your most direct clue: if they detect movement, there’s a good chance someone’s present. Conversely, no motion doesn’t mean the room is definitely empty—it could just mean a person is sitting still. So we never say 0% or 100%. Instead, when motion sensors are triggered, the probability rises toward a high (but not absolute) percentage, and when they’re quiet, it dips toward a lower bound, but never down to zero.
+The result is a probability that changes in real-time, reflecting both current sensor readings and what the system has learned from past trends.
 
-### Considering Other Signals
+## Combining Multiple Sensors
 
-Humans don’t only reveal their presence by moving. They watch TV, listen to music, turn on lamps, and generate subtle environmental changes. This is where media devices, appliances, and environmental sensors come into play. For example:
+The integration can work with a variety of sensor types: motion detectors, media devices, appliances, doors, windows, lights, and even environmental measurements like light levels, temperature, and humidity. Each sensor type provides clues:
 
-- **Media devices (like TVs or speakers):** If they’re on or playing, that’s a clue someone might be around. We raise the probability a bit more.
-- **Appliances (like lamps or fans):** If they’re turned on, that suggests someone turned them on. We adjust probability upward, but not as strongly as motion because these can sometimes be left on unintentionally.
-- **Environmental changes (like temperature or humidity):** People affect the environment around them. If the room’s temperature or humidity is consistently above a certain baseline, that might mean a person’s body heat or activity is influencing the environment.
+- **Motion Sensors**: Typically the strongest indicators. If motion is detected, the probability of occupancy increases significantly.
+- **Media & Appliances**: If a TV is on or a computer is active, that adds to the likelihood that someone is present.
+- **Doors, Windows, Lights**: Changes in doors, windows, or lights can mean someone just entered, opened a window, or turned on a lamp, nudging the probability upward.
+- **Environmental Sensors**: Subtle changes—like a slight increase in room temperature or humidity—can indicate recent human presence. These are usually weaker signals, but they help refine the estimate.
 
-Each of these factors nudges the probability up or down. Over time, the system “learns” how strongly each type of signal correlates with actual occupancy. This learning refines the probability adjustments so they become more accurate.
+The system treats each sensor as a piece of a puzzle. One sensor alone might not give you the complete picture, but combined, they create a rich tapestry of evidence that supports (or refutes) the presence of people in the space.
 
-### Never Absolute Certainty
+## Historical Learning
 
-We never claim 100% certainty. Even if multiple sensors strongly suggest presence, there’s always a small chance the room is empty (maybe the TV is on but nobody is watching). Similarly, we never drop to a perfect 0% because someone might be quietly reading in the corner, not triggering motion.
+Over time, the integration learns from what it observes. This historical learning helps it understand which sensors are more reliable indicators of occupancy. For example:
 
-This careful avoidance of absolutes keeps the system realistic. Occupancy probability is always a shade of gray, not a black-and-white guess.
+- If it notices that whenever the TV is on, there’s usually motion soon afterward, it might learn to trust the TV as a strong signal.
+- If it sees that the temperature sensor rarely correlates with actual occupancy, it might treat temperature readings as weaker signals going forward.
 
-### Decay Over Time
+This learning happens automatically. As days pass, the system refines its internal understanding of how each type of sensor reading should influence the final occupancy probability. The longer it runs, the more nuanced its calculations can become.
 
-What happens if everything suddenly goes quiet—no motion, no TV, no change in environment? The probability shouldn’t jump instantly to a low number. Instead, it gradually drifts downward over time. This gradual reduction is called “decay.”
+## Adjusting Probability With Evidence
 
-Imagine you reached a 75% likelihood that someone is present when the TV and fan were on. Once they’re turned off and no one moves for a while, the probability starts to slip away. The longer it’s been since the last positive indicator (like motion or an appliance turning on), the more the probability decays.
+When a sensor sends new data, the system asks: “If the room is occupied, how likely am I to see this sensor state? If the room is not occupied, how likely am I to see this sensor state?” By comparing these two ideas, it adjusts the existing probability accordingly.
 
-This decay is exponential, meaning it drops slowly at first and then more rapidly as time without any positive signals passes. Eventually, if no one does anything to suggest presence, the probability settles to a low baseline, ready to be raised again by the next trigger.
+- **Strong Evidence**: A sudden motion detection might push the probability from something low (like 20%) to something much higher (like 80% or 90%), because motion strongly suggests someone is there.
+- **Subtle Evidence**: A door opening might only nudge the probability a little bit, say from 60% to 65%, since a door’s state might not always mean someone is inside—maybe it was opened earlier and nobody entered.
+- **Conflicting Evidence**: If all sensors are quiet (no motion, no devices on), the probability will slowly decrease over time, reflecting that absence of evidence is evidence of absence, at least eventually.
 
-### Periodic Refreshing
+This continuous, gentle updating keeps the calculation fluid and always based on the latest situation.
 
-The probability updates at regular intervals. Even if no sensors change, the system periodically re-checks how long it’s been since any positive sign of occupancy. If it’s been a while, the probability will be lower the next time you look, reflecting the growing likelihood that the room is empty.
+## Decay Over Time
 
-This periodic update ensures the calculation doesn’t rely solely on sensor changes. Over time, it keeps adjusting that probability as silence persists.
+An important part of the logic involves what happens after evidence stops coming in. If sensors remain inactive for a while, the probability doesn’t stay high forever. Instead, the system applies a concept called *decay.*
 
-### A Balanced, Adaptive Estimate
+- **Decay Mechanism**: Think of decay as the system’s memory fading over time. If nobody triggers any sensors for a certain period, the system becomes less confident that the room is still occupied. The probability slowly drifts downward.
+- **Why Decay?**: This prevents outdated evidence from keeping the occupancy probability stuck at a high level. For instance, if someone triggered a motion sensor an hour ago but nothing has happened since, it’s more likely they left.
 
-Putting it all together, the final occupancy probability is a blend of:
+The decay speed and rules can be tuned based on your preferences, ensuring the system feels natural for your specific environment.
 
-1. **Initial cues from motion sensors** to set a baseline probability.
-2. **Increments from other signals** (media, appliances, environment) that push the probability up when they indicate presence.
-3. **A graceful decay process** that lowers probability as time passes without any positive indicators, never dropping instantly but rather fading away.
-4. **Regular updates** that ensure the probability keeps pace with reality, even if sensors aren’t triggering.
+## Choosing a Threshold
 
-The result is a more nuanced, adaptive, and continuous reading of how likely it is that someone is in the room, rather than a simple binary guess. It’s a system that learns from multiple inputs, respects uncertainty, and smoothly transitions through different states as conditions change.
+The system provides a probability (e.g., “There’s currently an 85% chance the room is occupied”). Since probabilities are numbers, you might wonder how to turn them into a definitive yes-or-no answer for automations or alerts. This is where the threshold comes into play.
+
+- **Threshold**: You set a threshold percentage (say 50%) to determine when the binary occupancy sensor turns “on.”  
+- **Above Threshold**: If the calculated probability is higher than the threshold, the system considers the room “occupied.”
+- **Below Threshold**: If the probability drops below the threshold, it considers the room “not occupied.”
+
+Adjusting this threshold lets you decide how sensitive or strict the system should be.
+
+## Example: A Changing Scene
+
+Let’s walk through a short scenario to illustrate the calculations:
+
+1. **Start**: It’s morning, and with no recent evidence, the probability is at 10%.
+2. **Motion Detected**: Someone enters, triggering the motion sensor. The system updates the probability, maybe jumping to 85%.
+3. **TV On**: The TV turns on, adding more evidence of presence. This might raise the probability to 90%.
+4. **No Activity for a While**: After some time, no further motion or changes occur. The system begins to gradually reduce the probability—maybe it drifts down from 90% to 70% over ten minutes.
+5. **Door Opens**: Suddenly, a door opens again. If historically this correlates with entry, it might bump the probability back up to 75%.
+6. **Extended Quiet**: Eventually, if the room remains quiet for a long period, the probability decays further down, say to 30%, and then below your threshold. Now the system regards the room as likely empty.
+
+At each step, new evidence nudges the probability up or down. Over many such cycles, the system learns which patterns matter and which don’t, becoming more reliable with time.
+
+## Conclusion
+
+The occupancy calculation is like a conversation between sensors and statistics. Instead of rigid rules, it’s more like a balanced negotiation: each piece of evidence has its say, and the system listens carefully, always updating its stance on occupancy. By combining various sensor inputs, applying historical learning, and managing probability decay, it offers a flexible and adaptive way to estimate whether a space is occupied.
+
+This dynamic process makes the Area Occupancy Detection integration a powerful tool—one that can adapt to your environment, grow smarter with experience, and provide you with a more human-like sense of when a room is truly in use.
